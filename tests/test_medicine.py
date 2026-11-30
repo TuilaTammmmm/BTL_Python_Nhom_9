@@ -147,3 +147,63 @@ class TestMedicineAbstractionAndEncapsulation(unittest.TestCase):
         """supplier_id cho phép rỗng/None và tự động chuẩn hoá in hoa."""
         self.assertEqual(_make_otc(supplier_id=None).supplier_id, "")
         self.assertEqual(_make_otc(supplier_id="  ncc05 ").supplier_id, "NCC05")
+
+
+class TestMedicineExpiryAndStock(unittest.TestCase):
+    """Kiểm tra logic tính hạn dùng, trạng thái và cập nhật tồn kho."""
+
+    def test_expiry_days_and_status_with_fixed_today(self):
+        """Kiểm tra days_until_expiry, is_expired, is_near_expiry, get_status tại các mốc biên."""
+        today = date(2026, 6, 1)
+        expired = _make_otc(expiry_date=_day(-1, today))
+        due_today = _make_otc(expiry_date=_day(0, today))
+        edge_near = _make_otc(expiry_date=_day(NEAR_EXPIRY_DAYS, today))
+        valid = _make_otc(expiry_date=_day(NEAR_EXPIRY_DAYS + 1, today))
+
+        self.assertEqual(expired.days_until_expiry(today), -1)
+        self.assertTrue(expired.is_expired(today))
+        self.assertFalse(expired.is_near_expiry(today=today))
+        self.assertEqual(expired.get_status(today=today), STATUS_EXPIRED)
+
+        self.assertEqual(due_today.days_until_expiry(today), 0)
+        self.assertFalse(due_today.is_expired(today))
+        self.assertTrue(due_today.is_near_expiry(today=today))
+        self.assertEqual(due_today.get_status(today=today), STATUS_NEAR_EXPIRY)
+
+        self.assertEqual(edge_near.days_until_expiry(today), NEAR_EXPIRY_DAYS)
+        self.assertTrue(edge_near.is_near_expiry(today=today))
+        self.assertEqual(edge_near.get_status(today=today), STATUS_NEAR_EXPIRY)
+
+        self.assertFalse(valid.is_expired(today))
+        self.assertFalse(valid.is_near_expiry(today=today))
+        self.assertEqual(valid.get_status(today=today), STATUS_VALID)
+
+    def test_custom_near_expiry_days_and_default_today(self):
+        """Kiểm tra ngưỡng cận date tuỳ chỉnh (days) và mặc định today=None."""
+        today = date(2026, 6, 1)
+        m = _make_otc(expiry_date=_day(10, today))
+        self.assertTrue(m.is_near_expiry(days=10, today=today))
+        self.assertFalse(m.is_near_expiry(days=9, today=today))
+        self.assertEqual(m.get_status(days=9, today=today), STATUS_VALID)
+
+        future = _make_otc(expiry_date=_day(5))
+        self.assertEqual(future.days_until_expiry(), 5)
+
+    def test_update_quantity_and_stock_value(self):
+        """update_quantity cộng/trừ tồn, chặn âm hoặc vượt MAX_QUANTITY; tính đúng giá trị tồn."""
+        m = _make_otc(quantity=20, unit_price=1500)
+        self.assertEqual(m.calculate_stock_value(), 30000.0)
+
+        self.assertEqual(m.update_quantity(10), 30)
+        self.assertEqual(m.update_quantity(0), 30)
+        self.assertEqual(m.update_quantity(-30), 0)
+        self.assertEqual(m.calculate_stock_value(), 0.0)
+
+        with self.assertRaises(ValueError):
+            m.update_quantity(-1)
+        self.assertEqual(m.quantity, 0)
+
+        m.quantity = MAX_QUANTITY
+        with self.assertRaises(ValueError):
+            m.update_quantity(1)
+        self.assertEqual(m.quantity, MAX_QUANTITY)
