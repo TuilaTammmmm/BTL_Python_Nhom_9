@@ -228,3 +228,47 @@ class Medicine(ABC):
     def clone(self) -> "Medicine":
         """Tạo bản sao độc lập (dùng để thử cập nhật trước khi áp dụng thật)."""
         return Medicine.from_dict(self.to_dict())
+
+
+class PrescriptionMedicine(Medicine):
+    """
+    Thuốc kê đơn (ETC). Đặc thù: chỉ được xuất khi có đơn thuốc của bác sĩ;
+    lưu thêm thông tin giấy phép / chuyên khoa bác sĩ được phép kê đơn.
+    """
+
+    def __init__(self, medicine_id: str, medicine_name: str, batch_number: str, expiry_date: str,
+                 quantity: int, unit_price: float, doctor_license: str = "", supplier_id: str = ""):
+        super().__init__(medicine_id, medicine_name, batch_number, expiry_date, quantity, unit_price, supplier_id)
+        self.doctor_license = doctor_license
+
+    @property
+    def doctor_license(self) -> str:
+        """Giấy phép / chuyên khoa bác sĩ được kê đơn thuốc này."""
+        return self._doctor_license
+
+    @doctor_license.setter
+    def doctor_license(self, value: str):
+        self._doctor_license = "" if value is None else str(value).strip()
+
+    def get_medicine_type(self) -> str:
+        return "Prescription"
+
+    def get_type_label(self) -> str:
+        return "KÊ ĐƠN"
+
+    def requires_prescription(self) -> bool:
+        return True
+
+    def get_extra_info(self) -> str:
+        return f"GP bác sĩ: {self._doctor_license or 'Chưa chỉ định'}"
+
+    def to_dict(self) -> dict:
+        data = super().to_dict()
+        data["doctor_license"] = self._doctor_license
+        return data
+
+    @classmethod
+    def _from_dict(cls, data: dict) -> "PrescriptionMedicine":
+        return cls(data.get("medicine_id"), data.get("medicine_name"), data.get("batch_number"),
+                   data.get("expiry_date"), data.get("quantity"), data.get("unit_price"),
+                   doctor_license=data.get("doctor_license", ""), supplier_id=data.get("supplier_id", ""))
