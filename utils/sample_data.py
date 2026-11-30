@@ -62,4 +62,22 @@ def build_sample_data(today: date = None):
         OTCMedicine("OTC007", "Oresol 245", "ORE2601", _d(800, today), 150, 2500,
                     "Bù nước và điện giải", "Mọi đối tượng", "NCC03"),
     ]
-    return medicines, suppliers, []
+
+    # Giao dịch nhập tồn ban đầu cho từng lô (lô có tồn 0 vẫn có lịch sử nhập + xuất hết)
+    transactions = []
+    stamp = datetime.combine(today - timedelta(days=30), datetime.min.time()).replace(hour=8)
+    counter = 0
+    for m in medicines:
+        counter += 1
+        imported = m.quantity if m.quantity > 0 else 50
+        transactions.append(MedicineTransaction(
+            f"GD{counter:05d}", m.medicine_id, imported, TYPE_IMPORT,
+            (stamp + timedelta(minutes=counter)).strftime(DATETIME_FORMAT),
+            "Nhập tồn đầu kỳ (dữ liệu mẫu)", m.supplier_id, m.batch_number, m.unit_price))
+        if m.quantity == 0:
+            counter += 1
+            transactions.append(MedicineTransaction(
+                f"GD{counter:05d}", m.medicine_id, imported, "EXPORT",
+                (stamp + timedelta(days=7, minutes=counter)).strftime(DATETIME_FORMAT),
+                "Đơn thuốc: DT-0001 | Xuất cho quầy thuốc số 1", "", m.batch_number, m.unit_price))
+    return medicines, suppliers, transactions
