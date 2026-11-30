@@ -272,3 +272,68 @@ class PrescriptionMedicine(Medicine):
         return cls(data.get("medicine_id"), data.get("medicine_name"), data.get("batch_number"),
                    data.get("expiry_date"), data.get("quantity"), data.get("unit_price"),
                    doctor_license=data.get("doctor_license", ""), supplier_id=data.get("supplier_id", ""))
+
+
+class OTCMedicine(Medicine):
+    """
+    Thuốc không kê đơn (OTC). Đặc thù: bán tự do, kèm hướng dẫn sử dụng và nhóm đối tượng dùng.
+    """
+
+    def __init__(self, medicine_id: str, medicine_name: str, batch_number: str, expiry_date: str,
+                 quantity: int, unit_price: float, usage_note: str = "", target_group: str = "",
+                 supplier_id: str = ""):
+        super().__init__(medicine_id, medicine_name, batch_number, expiry_date, quantity, unit_price, supplier_id)
+        self.usage_note = usage_note
+        self.target_group = target_group
+
+    @property
+    def usage_note(self) -> str:
+        """Hướng dẫn / chỉ định sử dụng."""
+        return self._usage_note
+
+    @usage_note.setter
+    def usage_note(self, value: str):
+        self._usage_note = "" if value is None else str(value).strip()
+
+    @property
+    def target_group(self) -> str:
+        """Nhóm đối tượng sử dụng (người lớn, trẻ em...)."""
+        return self._target_group
+
+    @target_group.setter
+    def target_group(self, value: str):
+        self._target_group = "" if value is None else str(value).strip()
+
+    def get_medicine_type(self) -> str:
+        return "OTC"
+
+    def get_type_label(self) -> str:
+        return "OTC"
+
+    def requires_prescription(self) -> bool:
+        return False
+
+    def get_extra_info(self) -> str:
+        note = self._usage_note or "Đọc kỹ hướng dẫn trước khi dùng"
+        group = self._target_group or "Mọi đối tượng"
+        return f"Chỉ định: {note} | Đối tượng: {group}"
+
+    def to_dict(self) -> dict:
+        data = super().to_dict()
+        data["usage_note"] = self._usage_note
+        data["target_group"] = self._target_group
+        return data
+
+    @classmethod
+    def _from_dict(cls, data: dict) -> "OTCMedicine":
+        return cls(data.get("medicine_id"), data.get("medicine_name"), data.get("batch_number"),
+                   data.get("expiry_date"), data.get("quantity"), data.get("unit_price"),
+                   usage_note=data.get("usage_note", ""), target_group=data.get("target_group", ""),
+                   supplier_id=data.get("supplier_id", ""))
+
+
+# Bảng tra cứu loại thuốc -> lớp tương ứng (dùng cho factory Medicine.from_dict)
+MEDICINE_TYPES = {
+    "Prescription": PrescriptionMedicine,
+    "OTC": OTCMedicine,
+}
