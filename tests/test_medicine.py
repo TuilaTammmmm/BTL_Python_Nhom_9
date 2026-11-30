@@ -207,3 +207,78 @@ class TestMedicineExpiryAndStock(unittest.TestCase):
         with self.assertRaises(ValueError):
             m.update_quantity(1)
         self.assertEqual(m.quantity, MAX_QUANTITY)
+
+
+class TestMedicinePolymorphismAndSerialization(unittest.TestCase):
+    """Kiểm tra đa hình lớp con, hiển thị thông tin, dict round-trip và clone."""
+
+    def test_subclass_polymorphic_methods_and_defaults(self):
+        """PrescriptionMedicine và OTCMedicine trả đúng loại, quyền kê đơn và thông tin phụ."""
+        etc_with_license = _make_etc(doctor_license="  BS-123  ")
+        etc_empty = _make_etc(doctor_license=None)
+        self.assertEqual(etc_with_license.get_medicine_type(), "Prescription")
+        self.assertEqual(etc_with_license.get_type_label(), "KÊ ĐƠN")
+        self.assertTrue(etc_with_license.requires_prescription())
+        self.assertEqual(etc_with_license.get_extra_info(), "GP bác sĩ: BS-123")
+        self.assertEqual(etc_empty.doctor_license, "")
+        self.assertEqual(etc_empty.get_extra_info(), "GP bác sĩ: Chưa chỉ định")
+
+        otc_with_info = _make_otc(usage_note="  Uống sau ăn ", target_group="  Trẻ em ")
+        otc_empty = _make_otc(usage_note=None, target_group="")
+        self.assertEqual(otc_with_info.get_medicine_type(), "OTC")
+        self.assertEqual(otc_with_info.get_type_label(), "OTC")
+        self.assertFalse(otc_with_info.requires_prescription())
+        self.assertEqual(otc_with_info.get_extra_info(), "Chỉ định: Uống sau ăn | Đối tượng: Trẻ em")
+        self.assertEqual(
+            otc_empty.get_extra_info(),
+            "Chỉ định: Đọc kỹ hướng dẫn trước khi dùng | Đối tượng: Mọi đối tượng",
+        )
+
+    def test_str_repr_and_display_info_statuses(self):
+        """__str__, __repr__ và display_info hiển thị đúng định dạng và nhãn trạng thái hạn dùng."""
+        expired = _make_etc(expiry_date=_day(-3), unit_price=12500)
+        near = _make_otc(expiry_date=_day(5), unit_price=5000)
+        valid = _make_otc(expiry_date=_day(NEAR_EXPIRY_DAYS + 10), unit_price=5000)
+
+        self.assertEqual(repr(expired), "PrescriptionMedicine('ETC01', 'Amoxicillin 500mg')")
+        self.assertIn("[ETC01] Amoxicillin 500mg", str(expired))
+        self.assertIn("Giá: 12,500đ", str(expired))
+
+        self.assertIn("[KÊ ĐƠN]", expired.display_info())
+        self.assertIn("ĐÃ HẾT HẠN (3 ngày)", expired.display_info())
+        self.assertIn("[OTC]", near.display_info())
+        self.assertIn("CẬN DATE (còn 5 ngày)", near.display_info())
+        self.assertIn(f"Còn {NEAR_EXPIRY_DAYS + 10} ngày", valid.display_info())
+
+    def test_to_dict_from_dict_and_clone_independence(self):
+        """to_dict/from_dict khôi phục đúng lớp con; chặn type sai; clone tạo bản sao độc lập."""
+        self.assertEqual(set(MEDICINE_TYPES.keys()), {"Prescription", "OTC"})
+
+        for original in (_make_otc(), _make_etc()):
+            data = original.to_dict()
+            rebuilt = Medicine.from_dict(data)
+            self.assertIs(type(rebuilt), type(original))
+            self.assertEqual(rebuilt.to_dict(), data)
+
+            cloned = original.clone()
+            self.assertIsNot(cloned, original)
+            self.assertIs(type(cloned), type(original))
+            self.assertEqual(cloned.to_dict(), data)
+
+            cloned.quantity = 999
+            cloned.medicine_name = "Tên đã sửa"
+            self.assertNotEqual(original.quantity, 999)
+            self.assertNotEqual(original.medicine_name, "Tên đã sửa")
+
+        # Kiểm tra trim khoảng trắng ở trường type
+        otc_data = _make_otc().to_dict()
+        otc_data["type"] = "  OTC  "
+        self.assertIsInstance(Medicine.from_dict(otc_data), OTCMedicine)
+
+        for bad_data in ({}, {"type": ""}, {"type": "Herbal"}):
+            with self.subTest(bad_data=bad_data), self.assertRaises(ValueError):
+                Medicine.from_dict(bad_data)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
